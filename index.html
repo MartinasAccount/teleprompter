@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Teleprompter">
+<meta name="theme-color" content="#111111">
+<title>Teleprompter</title>
+<style>
+:root{--gruen:#7fb069;--hell:#f4f1ea;--grau:#6d6d6d;--dunkel:#111;--rot:#e8483b;--schrift:44px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:17px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;background:#f6f5f1;color:#1d1d1b;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;font-size:16px}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:#e6e3da;color:#1d1d1b}
+button.haupt{background:#2f5d3a;color:#fff}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gruen);outline-offset:2px}
+.versteckt{display:none!important}
+
+/* Bibliothek und Editor */
+.seite{max-width:900px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 20px 40px}
+h1{font-size:38px;line-height:1.1;margin:8px 0 20px}
+.leiste{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#liste{list-style:none;padding:0;margin:20px 0 0}
+#liste li{background:#fff;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#liste .name{flex:1 1 220px;font-weight:600;font-size:19px}
+#liste .info{display:block;font-weight:400;font-size:14px;color:#666}
+.leer{color:#666;margin-top:24px}
+#titel{width:100%;padding:12px;border:1px solid #ccc;border-radius:10px;margin-bottom:10px;font-size:20px}
+#text{width:100%;height:60vh;padding:14px;border:1px solid #ccc;border-radius:10px;font-size:17px;line-height:1.5}
+.hinweis{color:#555;font-size:15px;margin:8px 0 14px}
+.hinweis code{background:#e6e3da;padding:1px 6px;border-radius:5px}
+
+/* Lesen */
+#lesen{position:fixed;inset:0;background:var(--dunkel);color:var(--hell);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#kopf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#1c1c1c;border-top:1px solid #2a2a2a}
+#gehoert{position:fixed;left:0;right:0;top:env(safe-area-inset-top);padding:6px 14px;background:rgba(0,0,0,.8);color:#9fd08a;font-size:16px;white-space:nowrap;overflow:hidden;z-index:3}
+#einstFenster{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+#einstFenster .karte{background:#1f1f1f;color:var(--hell);border-radius:16px;padding:20px 22px;max-width:480px;width:100%}
+#einstFenster h2{margin:0 0 14px;font-size:24px}
+.schalter{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid #333;font-size:16px;color:#ccc;cursor:pointer}
+.schalter b{color:var(--hell)}
+.schalter input{width:26px;height:26px;margin-top:2px;flex:none;accent-color:var(--gruen)}
+#einstFertig{margin-top:12px;width:100%}
+#zeigeLeiste{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));background:#2c2c2c;color:var(--hell);opacity:.7;z-index:3}#kopf button{background:#2c2c2c;color:var(--hell)}
+#kopf button.an{background:var(--gruen);color:#111}
+#mikro.an{background:var(--rot);color:#fff}
+#kopf label{display:flex;align-items:center;gap:6px;font-size:14px;color:#bbb}
+#kopf input[type=range]{width:120px;accent-color:var(--gruen)}
+#modus{display:flex;border-radius:10px;overflow:hidden}
+#modus button{border-radius:0}
+#status{font-size:14px;color:#bbb;margin-left:auto}
+#buehne{position:relative;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 6vw}
+#inhalt{max-width:1100px;margin:0 auto;padding:30vh 0 70vh;font-size:var(--schrift);line-height:1.35;font-weight:500}
+#inhalt p{margin:0 0 .8em}
+.w{border-radius:.15em;transition:opacity .25s}
+.w.gelesen{opacity:.38}
+.w.jetzt{color:#fff;background:rgba(127,176,105,.28)}
+.clip{font-size:.55em;color:var(--gruen);font-weight:700;margin:1.2em 0 .6em;padding:.25em 0 .25em .6em;border-left:.25em solid var(--gruen);cursor:pointer}
+#linie{position:absolute;left:0;width:1.6vw;min-width:10px;height:0;border-top:3px solid var(--gruen);pointer-events:none;z-index:2}
+#meldung{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--gruen);color:#111;font-weight:700;font-size:22px;padding:12px 24px;border-radius:14px;opacity:0;transition:opacity .3s;pointer-events:none}
+#meldung.zeigen{opacity:1}
+@media (prefers-reduced-motion:reduce){.w,#meldung{transition:none}}
+</style>
+</head>
+<body>
+
+<section id="bibliothek" class="seite">
+  <h1>Teleprompter</h1>
+  <div class="leiste"><button class="haupt" id="ablage">Aus Zwischenablage</button><button id="neu">Neues Skript</button></div>
+  <ul id="liste"></ul>
+  <p class="leer versteckt" id="leer">Noch keine Skripte. Tippe auf "Neues Skript" und füge deinen Text ein.</p>
+</section>
+
+<section id="editor" class="seite versteckt">
+  <h1 id="editorTitel">Neues Skript</h1>
+  <input id="titel" placeholder="Titel, z. B. Kamera-Einstellungen" autocomplete="off">
+  <p class="hinweis">Clip-Überschriften mit <code>#</code> am Zeilenanfang, z. B. <code>## Clip 1: Einstieg</code>. Sie erscheinen grün und werden beim Vorlesen übersprungen.</p>
+  <textarea id="text" placeholder="Skripttext hier einfügen"></textarea>
+  <div class="leiste" style="margin-top:12px">
+    <button class="haupt" id="speichern">Speichern</button>
+    <button id="speichernLesen">Speichern und lesen</button>
+    <button id="abbrechen">Abbrechen</button>
+  </div>
+</section>
+
+<section id="lesen" class="versteckt">
+  <div id="buehne"><div id="linie"></div><div id="inhalt"></div></div>
+  <div id="kopf">
+    <button id="zurueck">Skripte</button>
+    <button id="mikro">Mikro an</button>
+    <div id="modus"><button id="mSprache" class="an">Sprache</button><button id="mAuto">Automatisch</button></div>
+    <button id="startAuto" class="versteckt">Start</button>
+    <label id="tempoFeld" class="versteckt">Tempo <input type="range" id="tempo" min="10" max="160" step="2"></label>
+    <label>Schrift <input type="range" id="groesse" min="24" max="96" step="2"></label>
+    <button id="anfang">An den Anfang</button>
+    <button id="einstKnopf">Einstellungen</button>
+    <span id="status"></span>
+    <button id="leisteWeg">Leiste ausblenden</button>
+  </div>
+  <button id="zeigeLeiste" class="versteckt">Leiste</button>
+  <div id="gehoert" class="versteckt"></div>
+  <div id="einstFenster" class="versteckt">
+    <div class="karte">
+      <h2>Einstellungen</h2>
+      <label class="schalter"><input type="checkbox" id="rueck"> <span><b>Zurückspringen</b><br>Wiederholst du einen Satz ohne Befehl, springt der Text mit zurück.</span></label>
+      <label class="schalter"><input type="checkbox" id="gehoertKnopf"> <span><b>Erkannte Wörter anzeigen</b><br>Oben erscheint eine Zeile mit dem, was das Gerät hört. Hilfreich zum Testen.</span></label>
+      <button class="haupt" id="einstFertig">Fertig</button>
+    </div>
+  </div>
+  <div id="meldung"></div>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const LESELINIE = 0.28;
+
+/* ---------- Speicher ---------- */
+const lade = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const sichere = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let skripte = lade('tp.skripte', []);
+let einst = Object.assign({ groesse: 44, tempo: 40, modus: 'sprache', rueck: true, leiste: true }, lade('tp.einstellungen', {}));
+const merkeSkripte = () => sichere('tp.skripte', skripte);
+const merkeEinst = () => sichere('tp.einstellungen', einst);
+
+if (!skripte.length && !lade('tp.beispielGezeigt', false)) {
+  skripte.push({ id: 'beispiel', titel: 'Beispiel zum Ausprobieren', geaendert: Date.now(), pos: 0, text:
+`## Clip 1: Einstieg
+Ich unterrichte jetzt seit vielen Jahren Fotografie. Und eine Frage höre ich in meinen Workshops immer wieder: Welche Werte soll ich eigentlich einstellen?
+
+In diesem Video zeige ich dir, was Blende, Verschlusszeit und ISO in der Praxis machen.
+
+## Clip 2: Die Blende
+Fangen wir mit der Blende an. Mit ihr bestimmst du, wie groß der scharfe Bereich in deinem Foto ist.
+
+Merk dir also: Kleine Zahl, wenig Schärfentiefe. Große Zahl, mehr Schärfentiefe.` });
+  merkeSkripte(); sichere('tp.beispielGezeigt', true);
+}
+
+/* ---------- Ansichten ---------- */
+const zeige = name => ['bibliothek', 'editor', 'lesen'].forEach(n => $(n).classList.toggle('versteckt', n !== name));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const datum = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+function zeigeListe() {
+  skripte.sort((a, b) => b.geaendert - a.geaendert);
+  $('liste').innerHTML = skripte.map(s => `<li data-id="${esc(s.id)}">
+    <span class="name">${esc(s.titel || 'Ohne Titel')}<span class="info">geändert ${datum(s.geaendert)}</span></span>
+    <button class="haupt" data-a="lesen">Lesen</button><button data-a="bearbeiten">Bearbeiten</button><button data-a="loeschen">Löschen</button></li>`).join('');
+  $('leer').classList.toggle('versteckt', skripte.length > 0);
+  zeige('bibliothek');
+}
+$('liste').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const s = skripte.find(x => x.id === b.closest('li').dataset.id); if (!s) return;
+  if (b.dataset.a === 'lesen') oeffneLesen(s);
+  if (b.dataset.a === 'bearbeiten') oeffneEditor(s);
+  if (b.dataset.a === 'loeschen' && confirm(`"${s.titel}" löschen?`)) { skripte = skripte.filter(x => x !== s); merkeSkripte(); zeigeListe(); }
+});
+
+/* ---------- Editor ---------- */
+let inArbeit = null;
+function oeffneEditor(s) {
+  inArbeit = s;
+  $('editorTitel').textContent = s ? 'Skript bearbeiten' : 'Neues Skript';
+  $('titel').value = s ? s.titel : '';
+  $('text').value = s ? s.text : '';
+  zeige('editor'); $(s ? 'text' : 'titel').focus();
+}
+function speichere() {
+  const text = $('text').value;
+  const titel = $('titel').value.trim() || titelAus(text);
+  if (inArbeit) { if (inArbeit.text !== text) inArbeit.pos = 0; Object.assign(inArbeit, { titel, text, geaendert: Date.now() }); }
+  else { inArbeit = { id: 's' + Date.now(), titel, text, geaendert: Date.now(), pos: 0 }; skripte.push(inArbeit); }
+  merkeSkripte(); return inArbeit;
+}
+function titelAus(text) {
+  const erste = (text.split('\n').find(z => z.trim()) || '').trim();
+  if (/^#\s/.test(erste)) return erste.replace(/^#\s*/, '').slice(0, 60);
+  return 'Skript vom ' + new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+}
+$('ablage').onclick = async () => {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (e) {}
+  if (!text.trim()) { oeffneEditor(null); $('text').focus(); return; }
+  const s = { id: 's' + Date.now(), titel: titelAus(text), text, geaendert: Date.now(), pos: 0 };
+  skripte.push(s); merkeSkripte(); oeffneLesen(s);
+};
+$('neu').onclick = () => oeffneEditor(null);
+$('speichern').onclick = () => { speichere(); zeigeListe(); };
+$('speichernLesen').onclick = () => oeffneLesen(speichere());
+$('abbrechen').onclick = zeigeListe;
+
+/* ---------- Text aufbereiten ---------- */
+const norm = t => t.toLowerCase().replace(/ß/g, 'ss').replace(/(\d)[.,](?=\d)/g, '$1').replace(/[^\p{L}\p{N}]/gu, '');
+let woerter = [], satzAnf = [], absAnf = [], clipAnf = [], aktuell = null;
+
+function baueText(text) {
+  woerter = []; satzAnf = []; absAnf = []; clipAnf = [0];
+  const teile = []; let absatz = [];
+  const absatzEnde = () => { if (absatz.length) teile.push({ typ: 'p', text: absatz.join(' ') }); absatz = []; };
+  for (const roh of text.split(/\r?\n/)) {
+    const z = roh.trim();
+    if (/^#+\s*/.test(z)) { absatzEnde(); teile.push({ typ: 'h', text: z.replace(/^#+\s*/, '') }); }
+    else if (!z || /^[-*_]{3,}$/.test(z)) absatzEnde();
+    else absatz.push(z);
+  }
+  absatzEnde();
+  let html = '', neuerSatz = true;
+  for (const t of teile) {
+    if (t.typ === 'h') { clipAnf.push(woerter.length); html += `<div class="clip" data-i="${woerter.length}">${esc(t.text)}</div>`; neuerSatz = true; continue; }
+    absAnf.push(woerter.length);
+    html += '<p>' + t.text.split(/\s+/).map(tok => {
+      const i = woerter.length;
+      if (neuerSatz) satzAnf.push(i);
+      woerter.push({ n: norm(tok) });
+      neuerSatz = /[.!?:]["“”»«)]*$/.test(tok);
+      return `<span class="w" data-i="${i}">${esc(tok)}</span>`;
+    }).join(' ') + '</p>';
+    neuerSatz = true;
+  }
+  $('inhalt').innerHTML = html;
+  document.querySelectorAll('#inhalt .w').forEach((el, i) => woerter[i].el = el);
+  satzAnf = [...new Set([...satzAnf, ...absAnf])].sort((a, b) => a - b);
+  clipAnf = [...new Set(clipAnf)].filter(i => i < woerter.length).sort((a, b) => a - b);
+  messe();
+}
+let oben = [];
+function messe() { oben = woerter.map(w => w.el.offsetTop); }
+
+/* ---------- Position ---------- */
+let pos = 0, gezeigt = 0;
+function setzePos(neu, springen) {
+  neu = Math.max(0, Math.min(woerter.length, neu));
+  const von = Math.min(gezeigt, neu), bis = Math.max(gezeigt, neu);
+  for (let i = von; i < bis; i++) woerter[i].el.classList.toggle('gelesen', i < neu);
+  woerter[gezeigt] && woerter[gezeigt].el.classList.remove('jetzt');
+  woerter[neu] && modus === 'sprache' && woerter[neu].el.classList.add('jetzt');
+  pos = gezeigt = neu;
+  if (aktuell) { aktuell.pos = pos; merkeLaterSkripte(); }
+  if (springen && modus === 'auto') ziel = zielFuer(pos);
+}
+let merkTimer = 0;
+const merkeLaterSkripte = () => { clearTimeout(merkTimer); merkTimer = setTimeout(merkeSkripte, 800); };
+const vorher = (liste, p) => { let r = 0; for (const x of liste) if (x <= p) r = x; return r; };
+const zurueckAuf = (liste, p) => { const a = vorher(liste, p); if (p - a > 1 || a === 0) return a; return vorher(liste, a - 1); };
+
+/* ---------- Scrollen ---------- */
+const buehne = $('buehne');
+let modus = 'sprache', laeuft = false, pausiert = false, ziel = null, handBis = 0, letzte = 0;
+const zielFuer = i => (woerter.length ? (oben[Math.min(i, woerter.length - 1)] ?? 0) : 0) - buehne.clientHeight * LESELINIE;
+function wortAnLinie() {
+  const y = buehne.scrollTop + buehne.clientHeight * LESELINIE;
+  let lo = 0, hi = oben.length - 1, r = 0;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (oben[m] <= y + 2) { r = m; lo = m + 1; } else hi = m - 1; }
+  let i = r; while (i > 0 && oben[i - 1] === oben[r]) i--;
+  return i;
+}
+function schritt(t) {
+  const dt = Math.min(0.1, (t - letzte) / 1000); letzte = t;
+  if (!$('lesen').classList.contains('versteckt') && woerter.length) {
+    const hand = performance.now() < handBis;
+    if (modus === 'sprache') {
+      if (!hand) { const z = zielFuer(pos), d = z - buehne.scrollTop; if (Math.abs(d) > 1) buehne.scrollTop += d * Math.min(1, dt * 6); }
+    } else {
+      if (ziel !== null && !hand) { const d = ziel - buehne.scrollTop; buehne.scrollTop += d * Math.min(1, dt * 8); if (Math.abs(d) < 2) ziel = null; }
+      else if (laeuft && !pausiert && !hand) buehne.scrollTop += einst.tempo * (einst.groesse / 44) * dt;
+      const i = wortAnLinie(); if (i !== pos) setzePos(i);
+    }
+  }
+  requestAnimationFrame(schritt);
+}
+requestAnimationFrame(t => { letzte = t; requestAnimationFrame(schritt); });
+['touchstart', 'wheel'].forEach(ev => buehne.addEventListener(ev, () => { handBis = performance.now() + 2500; ziel = null; }, { passive: true }));
+buehne.addEventListener('scroll', () => { if (performance.now() < handBis && modus === 'sprache') handBis = performance.now() + 2500; }, { passive: true });
+$('inhalt').addEventListener('click', e => {
+  const w = e.target.closest('.w, .clip'); if (!w) return;
+  handBis = 0; setzePos(+w.dataset.i, true);
+});
+const linie = () => $('linie').style.top = (buehne.scrollTop + buehne.clientHeight * LESELINIE + einst.groesse * 0.65) + 'px';
+buehne.addEventListener('scroll', linie, { passive: true });
+window.addEventListener('resize', () => { messe(); linie(); });
+
+/* ---------- Bedienung Lesen ---------- */
+let wachHalten = null;
+async function bildschirmAn() { try { wachHalten = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('lesen').classList.contains('versteckt')) bildschirmAn(); });
+
+function oeffneLesen(s) {
+  aktuell = s; zeige('lesen');
+  document.documentElement.style.setProperty('--schrift', einst.groesse + 'px');
+  baueText(s.text);
+  gezeigt = 0; setzePos(Math.min(s.pos || 0, woerter.length));
+  setzeModus(einst.modus);
+  buehne.scrollTop = zielFuer(pos); linie();
+  bildschirmAn();
+}
+$('zurueck').onclick = () => { stoppeMikro(); laeuft = false; merkeSkripte(); try { wachHalten && wachHalten.release(); } catch (e) {} zeigeListe(); };
+$('anfang').onclick = () => { handBis = 0; setzePos(0, true); if (modus === 'sprache') buehne.scrollTop = zielFuer(0); };
+
+function setzeModus(m) {
+  modus = einst.modus = m; merkeEinst();
+  $('mSprache').classList.toggle('an', m === 'sprache'); $('mAuto').classList.toggle('an', m === 'auto');
+  $('tempoFeld').classList.toggle('versteckt', m !== 'auto'); $('startAuto').classList.toggle('versteckt', m !== 'auto');
+  laeuft = false; pausiert = false; zeigeStart();
+  woerter.forEach(w => w.el.classList.remove('jetzt'));
+  if (m === 'sprache' && woerter[pos]) woerter[pos].el.classList.add('jetzt');
+  if (m === 'auto') ziel = zielFuer(pos);
+  status();
+}
+const zeigeStart = () => { $('startAuto').textContent = laeuft && !pausiert ? 'Pause' : 'Start'; $('startAuto').classList.toggle('an', laeuft && !pausiert); };
+$('mSprache').onclick = () => setzeModus('sprache');
+$('mAuto').onclick = () => setzeModus('auto');
+$('startAuto').onclick = () => { if (laeuft && !pausiert) laeuft = false; else { laeuft = true; pausiert = false; } zeigeStart(); status(); };
+const zeigeGehoert = () => $('gehoert').classList.toggle('versteckt', !einst.gehoert);
+$('rueck').checked = !!einst.rueck;
+$('gehoertKnopf').checked = !!einst.gehoert;
+$('rueck').onchange = e => { einst.rueck = e.target.checked; merkeEinst(); };
+$('gehoertKnopf').onchange = e => { einst.gehoert = e.target.checked; merkeEinst(); zeigeGehoert(); };
+$('einstKnopf').onclick = () => $('einstFenster').classList.remove('versteckt');
+$('einstFertig').onclick = () => $('einstFenster').classList.add('versteckt');
+$('einstFenster').onclick = e => { if (e.target.id === 'einstFenster') $('einstFenster').classList.add('versteckt'); };
+zeigeGehoert();
+const zeigeLeiste = an => {
+  einst.leiste = an; merkeEinst();
+  $('kopf').classList.toggle('versteckt', !an); $('zeigeLeiste').classList.toggle('versteckt', an);
+  requestAnimationFrame(() => { messe(); linie(); });
+};
+$('leisteWeg').onclick = () => zeigeLeiste(false);
+$('zeigeLeiste').onclick = () => zeigeLeiste(true);
+zeigeLeiste(einst.leiste !== false);
+$('tempo').value = einst.tempo; $('tempo').oninput = e => { einst.tempo = +e.target.value; merkeEinst(); };
+$('groesse').value = einst.groesse;
+$('groesse').oninput = e => {
+  einst.groesse = +e.target.value; merkeEinst();
+  document.documentElement.style.setProperty('--schrift', einst.groesse + 'px');
+  messe(); linie(); if (modus === 'auto') buehne.scrollTop = zielFuer(pos);
+};
+document.addEventListener('keydown', e => {
+  if ($('lesen').classList.contains('versteckt') || e.target.matches('input,textarea')) return;
+  if (e.key === ' ') { e.preventDefault(); modus === 'auto' ? $('startAuto').click() : $('mikro').click(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); befehl('satz'); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); handBis = 0; setzePos(satzAnf.find(x => x > pos) ?? woerter.length, true); }
+  else if (e.key === 'PageUp') { e.preventDefault(); befehl('kapitel'); }
+  else if (e.key === 'PageDown') { e.preventDefault(); befehl('naechster'); }
+});
+
+let meldTimer = 0;
+function melde(t) { const m = $('meldung'); m.textContent = t; m.classList.add('zeigen'); clearTimeout(meldTimer); meldTimer = setTimeout(() => m.classList.remove('zeigen'), 1400); }
+function status() {
+  let t = '';
+  if (mikroAn) t = pausiert ? 'Angehalten. Sag "weiter".' : 'Hört zu';
+  else if (modus === 'sprache') t = SR ? 'Mikro aus' : 'Spracherkennung fehlt in diesem Browser';
+  $('status').textContent = t;
+}
+
+/* ---------- Sprachbefehle ---------- */
+const BEFEHLE = [
+  ['satz', ['satz zurück', 'einen satz zurück', 'satz zurueck', 'zurück satz']],
+  ['absatz', ['absatz zurück', 'einen absatz zurück', 'absatz zurueck']],
+  ['kapitel', ['kapitelanfang', 'kapitel anfang', 'zum kapitelanfang', 'zurück zum kapitelanfang', 'zurück zum kapitel anfang', 'kapitel zurück', 'clipanfang', 'clip anfang', 'zurück zum clipanfang', 'clip zurück']],
+  ['naechster', ['nächstes kapitel', 'nächster clip', 'nächster abschnitt']],
+  ['stopp', ['stopp', 'stop', 'pause', 'anhalten']],
+  ['weiter', ['weiter', 'weiter gehts', 'und weiter', 'weitermachen']],
+];
+const FUELL = new Set(['äh', 'ähm', 'öhm', 'hm', 'hmm', 'also', 'ok', 'okay', 'so']);
+const NAMEN = { satz: 'Satz zurück', absatz: 'Absatz zurück', kapitel: 'Kapitelanfang', naechster: 'Nächstes Kapitel', stopp: 'Stopp', weiter: 'Weiter' };
+function erkenneBefehl(ws) {
+  const s = ws.filter(w => !FUELL.has(w)).join(' ');
+  if (!s) return null;
+  for (const [k, liste] of BEFEHLE) if (liste.some(b => b.split(' ').map(norm).join(' ') === s)) return k;
+  return null;
+}
+function befehl(k) {
+  handBis = 0;
+  if (k === 'satz') setzePos(zurueckAuf(satzAnf, pos), true);
+  if (k === 'absatz') setzePos(zurueckAuf(absAnf, pos), true);
+  if (k === 'kapitel') setzePos(vorher(clipAnf, pos), true);
+  if (k === 'naechster') setzePos(clipAnf.find(x => x > pos) ?? pos, true);
+  if (k === 'stopp') { pausiert = true; }
+  if (k === 'weiter') { pausiert = false; if (modus === 'auto') laeuft = true; }
+  zeigeStart(); status(); melde(NAMEN[k]);
+}
+
+/* ---------- Mitlesen ---------- */
+function aehnlich(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length < 4 || b.length < 4) return false;
+  const m = Math.max(a.length, b.length), grenze = Math.floor(m / 4);
+  if (Math.abs(a.length - b.length) > grenze) return false;
+  let v = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const n = [i];
+    for (let j = 1; j <= b.length; j++) n[j] = Math.min(v[j] + 1, n[j - 1] + 1, v[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    v = n;
+  }
+  return v[b.length] <= grenze;
+}
+function folge(gesprochen) {
+  const ende = gesprochen.slice(-4).filter(Boolean);
+  if (!ende.length || !woerter.length) return;
+  const letztes = ende[ende.length - 1];
+  let best = null, bestWert = 0;
+  // Zurückspringen: bis zum Anfang des vorigen Satzes, nur bei mindestens 3 passenden Wörtern
+  const satz = vorher(satzAnf, Math.max(0, pos - 1));
+  const unten = einst.rueck ? vorher(satzAnf, Math.max(0, satz - 1)) : Math.max(0, pos - 1);
+  for (let j = unten; j < Math.min(woerter.length, pos + 40); j++) {
+    if (!aehnlich(letztes, woerter[j].n)) continue;
+    let wert = 1, k = j - 1;
+    for (let s = ende.length - 2; s >= 0; s--) {
+      for (let kk = k; kk >= Math.max(0, j - 7); kk--) if (aehnlich(ende[s], woerter[kk].n)) { wert++; k = kk - 1; break; }
+    }
+    const abstand = j - pos;
+    const noetig = abstand < -1 ? 3 : abstand <= 2 ? 1 : 2 + Math.floor(abstand / 12);
+    if (wert >= noetig && (wert > bestWert || (wert === bestWert && best - pos < -1 && abstand >= -1))) { best = j; bestWert = wert; }
+  }
+  if (best !== null && best + 1 !== pos) setzePos(best + 1);
+}
+
+/* ---------- Spracherkennung ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let erkenner = null, mikroAn = false;
+let verbraucht = 0, phraseAb = 0, letzteZeit = 0, vorherWoerter = 0, vorherSegmente = 0, erledigtAb = -1;
+
+function verarbeite(segmente) {
+  const jetzt = performance.now();
+  if (einst.gehoert) { const roh = segmente.join(' ').replace(/\s+/g, ' ').trim(); $('gehoert').textContent = roh.length > 90 ? '… ' + roh.slice(-90) : roh; }
+  const proSeg = segmente.map(t => t.split(/\s+/).map(norm).filter(Boolean));
+  const alle = proSeg.flat();
+  const startLetztes = alle.length - (proSeg[proSeg.length - 1] || []).length;
+  if (jetzt - letzteZeit > 700) phraseAb = Math.min(vorherWoerter, alle.length);
+  if (segmente.length > vorherSegmente) phraseAb = Math.max(phraseAb, startLetztes);
+  phraseAb = Math.min(phraseAb, alle.length);
+  letzteZeit = jetzt; vorherWoerter = alle.length; vorherSegmente = segmente.length;
+  if (verbraucht > alle.length) verbraucht = alle.length;
+  const k = erkenneBefehl(alle.slice(phraseAb));
+  if (k) {
+    if (erledigtAb !== phraseAb) { erledigtAb = phraseAb; befehl(k); }
+    verbraucht = alle.length; return;
+  }
+  if (pausiert || modus !== 'sprache') return;
+  folge(alle.slice(verbraucht));
+}
+function neuerDurchgang() { verbraucht = 0; phraseAb = 0; vorherWoerter = 0; vorherSegmente = 0; erledigtAb = -1; }
+
+function starteMikro() {
+  if (!SR) { melde('Keine Spracherkennung'); status(); return; }
+  mikroAn = true; pausiert = false; $('mikro').classList.add('an'); $('mikro').textContent = 'Mikro aus';
+  starteErkenner(); status();
+}
+function starteErkenner() {
+  neuerDurchgang();
+  const r = new SR(); erkenner = r;
+  r.lang = 'de-DE'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  r.onresult = e => { if (erkenner === r) verarbeite(Array.from(e.results, x => x[0].transcript)); };
+  r.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stoppeMikro(); $('status').textContent = 'Mikrofon nicht erlaubt'; }
+  };
+  r.onend = () => { if (mikroAn && erkenner === r) setTimeout(() => { if (mikroAn && erkenner === r) starteErkenner(); }, 150); };
+  try { r.start(); } catch (e) {}
+}
+function stoppeMikro() {
+  mikroAn = false; const r = erkenner; erkenner = null;
+  try { r && r.abort(); } catch (e) {}
+  $('mikro').classList.remove('an'); $('mikro').textContent = 'Mikro an'; status();
+}
+$('mikro').onclick = () => mikroAn ? stoppeMikro() : starteMikro();
+
+window.__tp = { verarbeite, neuerDurchgang, get pos() { return pos; } };
+zeigeListe();
+}
+</script>
+</body>
+</html>
