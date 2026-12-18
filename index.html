@@ -202,10 +202,11 @@ $('abbrechen').onclick = zeigeListe;
 
 /* ---------- Text aufbereiten ---------- */
 const norm = t => t.toLowerCase().replace(/ß/g, 'ss').replace(/(\d)[.,](?=\d)/g, '$1').replace(/[^\p{L}\p{N}]/gu, '');
+let clipKoepfe = [];
 let woerter = [], satzAnf = [], absAnf = [], clipAnf = [], aktuell = null;
 
 function baueText(text) {
-  woerter = []; satzAnf = []; absAnf = []; clipAnf = [0];
+  woerter = []; satzAnf = []; absAnf = []; clipAnf = [0]; clipKoepfe = [];
   const teile = []; let absatz = [];
   const absatzEnde = () => { if (absatz.length) teile.push({ typ: 'p', text: absatz.join(' ') }); absatz = []; };
   for (const roh of text.split(/\r?\n/)) {
@@ -217,7 +218,7 @@ function baueText(text) {
   absatzEnde();
   let html = '', neuerSatz = true;
   for (const t of teile) {
-    if (t.typ === 'h') { clipAnf.push(woerter.length); html += `<div class="clip" data-i="${woerter.length}">${esc(t.text)}</div>`; neuerSatz = true; continue; }
+    if (t.typ === 'h') { clipAnf.push(woerter.length); clipKoepfe.push({ i: woerter.length, text: t.text }); html += `<div class="clip" data-i="${woerter.length}">${esc(t.text)}</div>`; neuerSatz = true; continue; }
     absAnf.push(woerter.length);
     html += '<p>' + t.text.split(/\s+/).map(tok => {
       const i = woerter.length;
@@ -398,9 +399,15 @@ function abstand(a, b) {
   return v[b.length];
 }
 // Befehl nach einer Pause; bei langen Befehlen dürfen bis zu 2 Wörter davor stehen und kleine Abweichungen sein
+const ZAHLEN = { eins: 1, ein: 1, eine: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, dreizehn: 13, vierzehn: 14, fünfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20 };
 function erkenneBefehl(ws) {
   ws = ws.filter(w => !FUELL.has(w));
   if (!ws.length || ws.length > 7) return null;
+  // "Clip 2", "Klipp zwei", "zu Clip 3", "Kapitel 4"
+  for (let st = 0; st < Math.min(3, ws.length); st++) {
+    const m = ws.slice(st).join('').match(/^(?:zu|zum|zurückzu)?(?:clip|klipp|klip|kapitel)(\d+|[a-zäöüß]+)$/);
+    if (m) { const n = /^\d+$/.test(m[1]) ? +m[1] : ZAHLEN[m[1]]; if (n) return 'clip:' + n; }
+  }
   let best = null, bestD = 3;
   for (let st = 0; st < Math.min(3, ws.length); st++) {
     const s = ws.slice(st).join('');
@@ -414,6 +421,12 @@ function erkenneBefehl(ws) {
 }
 function befehl(k) {
   handBis = 0;
+  if (k.startsWith('clip:')) {
+    const n = +k.slice(5);
+    const kopf = clipKoepfe.find(c => new RegExp('(clip|kapitel)\\s*' + n + '(?!\\d)', 'i').test(c.text)) || clipKoepfe[n - 1];
+    if (!kopf) { melde('Clip ' + n + ' nicht gefunden'); return; }
+    setzePos(kopf.i, true); melde('Clip ' + n); return;
+  }
   if (k === 'satz') setzePos(zurueckAuf(satzAnf, pos), true);
   if (k === 'absatz') setzePos(zurueckAuf(absAnf, pos), true);
   if (k === 'kapitel') setzePos(vorher(clipAnf, pos), true);
@@ -488,10 +501,10 @@ function neuerDurchgang() { verbraucht = 0; phraseAb = 0; vorherWoerter = 0; vor
 
 function starteMikro() {
   if (!SR) { melde('Keine Spracherkennung'); status(); return; }
-  mikroAn = true; pausiert = false; zeigeStart();
+  mikroAn = true; pausiert = false; ersterStart = true; fehlversuche = 0; zeigeStart();
   starteErkenner(); status();
 }
-let vorText = '', letzterText = '';
+let vorText = '', letzterText = '', ersterStart = false, fehlversuche = 0;
 function starteErkenner() {
   if (letzterText) vorText = letzterText;
   letzterText = '';
@@ -499,10 +512,15 @@ function starteErkenner() {
   const r = new SR(); erkenner = r;
   r.lang = 'de-DE'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
   r.onresult = e => { if (erkenner === r) verarbeite(Array.from(e.results, x => x[0].transcript)); };
+  r.onstart = () => { ersterStart = false; fehlversuche = 0; };
   r.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stoppeMikro(); $('status').textContent = 'Mikrofon nicht erlaubt'; }
+    if (einst.gehoert) $('gehoert').textContent += '  [Fehler: ' + e.error + ']';
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      if (ersterStart) { stoppeMikro(); $('status').textContent = 'Mikrofon nicht erlaubt'; }
+      else if (++fehlversuche > 5) { stoppeMikro(); $('status').textContent = 'Unterbrochen, bitte ▶ tippen'; }
+    }
   };
-  r.onend = () => { if (mikroAn && erkenner === r) setTimeout(() => { if (mikroAn && erkenner === r) starteErkenner(); }, 30); };
+  r.onend = () => { if (mikroAn && erkenner === r) setTimeout(() => { if (mikroAn && erkenner === r) starteErkenner(); }, fehlversuche ? 400 : 30); };
   try { r.start(); } catch (e) {}
 }
 function stoppeMikro() {
