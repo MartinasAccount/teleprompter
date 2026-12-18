@@ -26,7 +26,8 @@ h1{font-size:38px;line-height:1.1;margin:8px 0 20px}
 .leiste{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 #liste{list-style:none;padding:0;margin:20px 0 0}
 #liste li{background:#fff;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#liste .name{flex:1 1 220px;font-weight:600;font-size:19px}
+#liste .name{flex:1 1 220px;font-weight:600;font-size:19px;cursor:pointer}
+#liste .play{width:52px;height:52px;border-radius:50%;padding:0;font-size:22px;background:#2f5d3a;color:#fff;flex:none}
 #liste .info{display:block;font-weight:400;font-size:14px;color:#666}
 .leer{color:#666;margin-top:24px}
 #titel{width:100%;padding:12px;border:1px solid #ccc;border-radius:10px;margin-bottom:10px;font-size:20px}
@@ -45,9 +46,14 @@ h1{font-size:38px;line-height:1.1;margin:8px 0 20px}
 .schalter b{color:var(--hell)}
 .schalter input{width:26px;height:26px;margin-top:2px;flex:none;accent-color:var(--gruen)}
 #einstFertig{margin-top:12px;width:100%}
-#zeigeLeiste{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));background:#2c2c2c;color:var(--hell);opacity:.7;z-index:3}#kopf button{background:#2c2c2c;color:var(--hell)}
+#kopf{padding-right:calc(150px + env(safe-area-inset-right))}
+.eck{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));background:#2c2c2c;color:var(--hell);z-index:4;width:126px}
+.eck.blass{opacity:.6}
+#kopf button{background:#2c2c2c;color:var(--hell)}
 #kopf button.an{background:var(--gruen);color:#111}
-#mikro.an{background:var(--rot);color:#fff}
+#kopf button.rund{width:52px;height:52px;border-radius:50%;padding:0;font-size:22px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+#kopf #play{background:var(--gruen);color:#111}
+#kopf #play.laeuft{background:var(--rot);color:#fff}
 #kopf label{display:flex;align-items:center;gap:6px;font-size:14px;color:#bbb}
 #kopf input[type=range]{width:120px;accent-color:var(--gruen)}
 #modus{display:flex;border-radius:10px;overflow:hidden}
@@ -91,17 +97,15 @@ h1{font-size:38px;line-height:1.1;margin:8px 0 20px}
   <div id="buehne"><div id="linie"></div><div id="inhalt"></div></div>
   <div id="kopf">
     <button id="zurueck">Skripte</button>
-    <button id="mikro">Mikro an</button>
+    <button id="play" class="rund" aria-label="Abspielen" title="Abspielen (Leertaste)">▶</button>
+    <button id="anfang" class="rund" aria-label="An den Anfang" title="An den Anfang">↑</button>
     <div id="modus"><button id="mSprache" class="an">Sprache</button><button id="mAuto">Automatisch</button></div>
-    <button id="startAuto" class="versteckt">Start</button>
     <label id="tempoFeld" class="versteckt">Tempo <input type="range" id="tempo" min="10" max="160" step="2"></label>
     <label>Schrift <input type="range" id="groesse" min="24" max="96" step="2"></label>
-    <button id="anfang">An den Anfang</button>
     <button id="einstKnopf">Einstellungen</button>
     <span id="status"></span>
-    <button id="leisteWeg">Leiste ausblenden</button>
   </div>
-  <button id="zeigeLeiste" class="versteckt">Leiste</button>
+  <button id="leisteKnopf" class="eck">Ausblenden</button>
   <div id="gehoert" class="versteckt"></div>
   <div id="einstFenster" class="versteckt">
     <div class="karte">
@@ -149,15 +153,16 @@ const datum = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', mon
 function zeigeListe() {
   skripte.sort((a, b) => b.geaendert - a.geaendert);
   $('liste').innerHTML = skripte.map(s => `<li data-id="${esc(s.id)}">
-    <span class="name">${esc(s.titel || 'Ohne Titel')}<span class="info">geändert ${datum(s.geaendert)}</span></span>
-    <button class="haupt" data-a="lesen">Lesen</button><button data-a="bearbeiten">Bearbeiten</button><button data-a="loeschen">Löschen</button></li>`).join('');
+    <button class="play" data-a="play" aria-label="Abspielen" title="Abspielen">▶</button>
+    <span class="name" data-a="lesen" role="button" tabindex="0">${esc(s.titel || 'Ohne Titel')}<span class="info">geändert ${datum(s.geaendert)} · antippen zum Ansehen</span></span><button data-a="bearbeiten">Bearbeiten</button><button data-a="loeschen">Löschen</button></li>`).join('');
   $('leer').classList.toggle('versteckt', skripte.length > 0);
   zeige('bibliothek');
 }
 $('liste').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('[data-a]'); if (!b) return;
   const s = skripte.find(x => x.id === b.closest('li').dataset.id); if (!s) return;
   if (b.dataset.a === 'lesen') oeffneLesen(s);
+  if (b.dataset.a === 'play') { oeffneLesen(s); starte(); }
   if (b.dataset.a === 'bearbeiten') oeffneEditor(s);
   if (b.dataset.a === 'loeschen' && confirm(`"${s.titel}" löschen?`)) { skripte = skripte.filter(x => x !== s); merkeSkripte(); zeigeListe(); }
 });
@@ -299,23 +304,36 @@ function oeffneLesen(s) {
   buehne.scrollTop = zielFuer(pos); linie();
   bildschirmAn();
 }
-$('zurueck').onclick = () => { stoppeMikro(); laeuft = false; merkeSkripte(); try { wachHalten && wachHalten.release(); } catch (e) {} zeigeListe(); };
+$('zurueck').onclick = () => { stoppe(); merkeSkripte(); try { wachHalten && wachHalten.release(); } catch (e) {} zeigeListe(); };
 $('anfang').onclick = () => { handBis = 0; setzePos(0, true); if (modus === 'sprache') buehne.scrollTop = zielFuer(0); };
 
 function setzeModus(m) {
   modus = einst.modus = m; merkeEinst();
   $('mSprache').classList.toggle('an', m === 'sprache'); $('mAuto').classList.toggle('an', m === 'auto');
-  $('tempoFeld').classList.toggle('versteckt', m !== 'auto'); $('startAuto').classList.toggle('versteckt', m !== 'auto');
-  laeuft = false; pausiert = false; zeigeStart();
+  $('tempoFeld').classList.toggle('versteckt', m !== 'auto');
+  stoppe();
   woerter.forEach(w => w.el.classList.remove('jetzt'));
   if (m === 'sprache' && woerter[pos]) woerter[pos].el.classList.add('jetzt');
   if (m === 'auto') ziel = zielFuer(pos);
   status();
 }
-const zeigeStart = () => { $('startAuto').textContent = laeuft && !pausiert ? 'Pause' : 'Start'; $('startAuto').classList.toggle('an', laeuft && !pausiert); };
+const spielt = () => mikroAn || (modus === 'auto' && laeuft);
+const zeigeStart = () => {
+  const an = spielt();
+  $('play').textContent = an ? '■' : '▶';
+  $('play').classList.toggle('laeuft', an);
+  $('play').setAttribute('aria-label', an ? 'Stopp' : 'Abspielen');
+};
+function starte() {
+  pausiert = false;
+  if (modus === 'auto') laeuft = true;
+  if (SR) starteMikro(); else if (modus === 'sprache') melde('Keine Spracherkennung');
+  zeigeStart(); status();
+}
+function stoppe() { laeuft = false; pausiert = false; stoppeMikro(); zeigeStart(); status(); }
+$('play').onclick = () => spielt() ? stoppe() : starte();
 $('mSprache').onclick = () => setzeModus('sprache');
 $('mAuto').onclick = () => setzeModus('auto');
-$('startAuto').onclick = () => { if (laeuft && !pausiert) laeuft = false; else { laeuft = true; pausiert = false; } zeigeStart(); status(); };
 const zeigeGehoert = () => $('gehoert').classList.toggle('versteckt', !einst.gehoert);
 $('rueck').checked = !!einst.rueck;
 $('gehoertKnopf').checked = !!einst.gehoert;
@@ -327,11 +345,11 @@ $('einstFenster').onclick = e => { if (e.target.id === 'einstFenster') $('einstF
 zeigeGehoert();
 const zeigeLeiste = an => {
   einst.leiste = an; merkeEinst();
-  $('kopf').classList.toggle('versteckt', !an); $('zeigeLeiste').classList.toggle('versteckt', an);
+  $('kopf').classList.toggle('versteckt', !an);
+  $('leisteKnopf').textContent = an ? 'Ausblenden' : 'Einblenden'; $('leisteKnopf').classList.toggle('blass', !an);
   requestAnimationFrame(() => { messe(); linie(); });
 };
-$('leisteWeg').onclick = () => zeigeLeiste(false);
-$('zeigeLeiste').onclick = () => zeigeLeiste(true);
+$('leisteKnopf').onclick = () => zeigeLeiste(!einst.leiste);
 zeigeLeiste(einst.leiste !== false);
 $('tempo').value = einst.tempo; $('tempo').oninput = e => { einst.tempo = +e.target.value; merkeEinst(); };
 $('groesse').value = einst.groesse;
@@ -342,7 +360,7 @@ $('groesse').oninput = e => {
 };
 document.addEventListener('keydown', e => {
   if ($('lesen').classList.contains('versteckt') || e.target.matches('input,textarea')) return;
-  if (e.key === ' ') { e.preventDefault(); modus === 'auto' ? $('startAuto').click() : $('mikro').click(); }
+  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); befehl('satz'); }
   else if (e.key === 'ArrowDown') { e.preventDefault(); handBis = 0; setzePos(satzAnf.find(x => x > pos) ?? woerter.length, true); }
   else if (e.key === 'PageUp') { e.preventDefault(); befehl('kapitel'); }
@@ -354,26 +372,45 @@ function melde(t) { const m = $('meldung'); m.textContent = t; m.classList.add('
 function status() {
   let t = '';
   if (mikroAn) t = pausiert ? 'Angehalten. Sag "weiter".' : 'Hört zu';
-  else if (modus === 'sprache') t = SR ? 'Mikro aus' : 'Spracherkennung fehlt in diesem Browser';
+  else if (modus === 'sprache' && !SR) t = 'Spracherkennung fehlt in diesem Browser';
   $('status').textContent = t;
 }
 
 /* ---------- Sprachbefehle ---------- */
 const BEFEHLE = [
-  ['satz', ['satz zurück', 'einen satz zurück', 'satz zurueck', 'zurück satz']],
-  ['absatz', ['absatz zurück', 'einen absatz zurück', 'absatz zurueck']],
-  ['kapitel', ['kapitelanfang', 'kapitel anfang', 'zum kapitelanfang', 'zurück zum kapitelanfang', 'zurück zum kapitel anfang', 'kapitel zurück', 'clipanfang', 'clip anfang', 'zurück zum clipanfang', 'clip zurück']],
-  ['naechster', ['nächstes kapitel', 'nächster clip', 'nächster abschnitt']],
+  ['satz', ['satz zurück', 'einen satz zurück', 'satz zurueck', 'satz noch mal']],
+  ['absatz', ['absatz zurück', 'ab satz zurück', 'einen absatz zurück', 'abschnitt zurück', 'absatzanfang', 'zum absatzanfang']],
+  ['kapitel', ['kapitelanfang', 'zum kapitelanfang', 'zurück zum kapitelanfang', 'kapitel zurück', 'zum anfang des kapitels', 'anfang des kapitels',
+    'clipanfang', 'clip zurück', 'zurück zum clipanfang', 'klippanfang', 'klipp zurück', 'klipanfang', 'klip zurück', 'zurück zum klippanfang']],
+  ['naechster', ['nächstes kapitel', 'nächster clip', 'nächster klipp', 'nächster klip', 'nächster abschnitt']],
   ['stopp', ['stopp', 'stop', 'pause', 'anhalten']],
   ['weiter', ['weiter', 'weiter gehts', 'und weiter', 'weitermachen']],
-];
+].map(([k, l]) => [k, l.map(b => b.split(' ').map(norm).join(''))]);
 const FUELL = new Set(['äh', 'ähm', 'öhm', 'hm', 'hmm', 'also', 'ok', 'okay', 'so']);
 const NAMEN = { satz: 'Satz zurück', absatz: 'Absatz zurück', kapitel: 'Kapitelanfang', naechster: 'Nächstes Kapitel', stopp: 'Stopp', weiter: 'Weiter' };
+function abstand(a, b) {
+  let v = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const n = [i];
+    for (let j = 1; j <= b.length; j++) n[j] = Math.min(v[j] + 1, n[j - 1] + 1, v[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    v = n;
+  }
+  return v[b.length];
+}
+// Befehl nach einer Pause; bei langen Befehlen dürfen bis zu 2 Wörter davor stehen und kleine Abweichungen sein
 function erkenneBefehl(ws) {
-  const s = ws.filter(w => !FUELL.has(w)).join(' ');
-  if (!s) return null;
-  for (const [k, liste] of BEFEHLE) if (liste.some(b => b.split(' ').map(norm).join(' ') === s)) return k;
-  return null;
+  ws = ws.filter(w => !FUELL.has(w));
+  if (!ws.length || ws.length > 7) return null;
+  let best = null, bestD = 3;
+  for (let st = 0; st < Math.min(3, ws.length); st++) {
+    const s = ws.slice(st).join('');
+    for (const [k, liste] of BEFEHLE) for (const c of liste) {
+      if (st > 0 && c.length < 8) continue;
+      if (s === c) return k;
+      if (c.length >= 8 && Math.abs(s.length - c.length) <= 2) { const d = abstand(s, c); if (d < bestD) { bestD = d; best = k; } }
+    }
+  }
+  return best;
 }
 function befehl(k) {
   handBis = 0;
@@ -450,7 +487,7 @@ function neuerDurchgang() { verbraucht = 0; phraseAb = 0; vorherWoerter = 0; vor
 
 function starteMikro() {
   if (!SR) { melde('Keine Spracherkennung'); status(); return; }
-  mikroAn = true; pausiert = false; $('mikro').classList.add('an'); $('mikro').textContent = 'Mikro aus';
+  mikroAn = true; pausiert = false; zeigeStart();
   starteErkenner(); status();
 }
 function starteErkenner() {
@@ -467,9 +504,8 @@ function starteErkenner() {
 function stoppeMikro() {
   mikroAn = false; const r = erkenner; erkenner = null;
   try { r && r.abort(); } catch (e) {}
-  $('mikro').classList.remove('an'); $('mikro').textContent = 'Mikro an'; status();
+  zeigeStart(); status();
 }
-$('mikro').onclick = () => mikroAn ? stoppeMikro() : starteMikro();
 
 window.__tp = { verarbeite, neuerDurchgang, get pos() { return pos; } };
 zeigeListe();
